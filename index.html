@@ -1,0 +1,1017 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>能力値オークション Online</title>
+<style>
+* { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+body {
+margin: 0;
+font-family: "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+background: #0f172a;
+color: #f8fafc;
+min-height: 100vh;
+display: flex;
+flex-direction: column;
+align-items: center;
+padding: 12px;
+}
+.app { width: 100%; max-width: 960px; display: flex; flex-direction: column; gap: 12px; }
+.topbar {
+display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 10px 14px;
+}
+.badge { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: #0284c7; color: #fff; font-weight: 700; }
+.card {
+background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 14px;
+}
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+input, select, button {
+font-family: inherit; font-size: 14px; border-radius: 8px; border: 1px solid #475569;
+padding: 8px 12px; color: #f8fafc; background: #0f172a;
+}
+button { cursor: pointer; font-weight: 700; background: #2563eb; border-color: #3b82f6; }
+button.secondary { background: #334155; border-color: #475569; }
+button.danger { background: #dc2626; border-color: #ef4444; }
+button.warn { background: #d97706; border-color: #f59e0b; color: #0f172a; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+.hidden { display: none !important; }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tabs button.active { background: #f59e0b; color: #0f172a; border-color: #fbbf24; }
+.player-card {
+background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 14px;
+display: flex; flex-direction: column; gap: 10px;
+}
+.stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
+.stat-box { background: #1e293b; border-radius: 8px; padding: 8px; }
+.stat-label { font-size: 12px; color: #94a3b8; }
+.stat-val { font-size: 22px; font-weight: 800; }
+.bid-bar { display: flex; justify-content: space-between; align-items: center; background: #172554; padding: 10px 12px; border-radius: 8px; }
+.num-display {
+font-size: 28px; font-weight: 800; text-align: right; background: #020617;
+border: 1px solid #334155; border-radius: 8px; padding: 10px 14px; color: #fbbf24;
+}
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.keypad button { padding: 14px; font-size: 18px; background: #334155; border-color: #475569; }
+.action-row { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+.logs { max-height: 150px; overflow-y: auto; font-size: 13px; color: #cbd5e1; display: flex; flex-direction: column; gap: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { border: 1px solid #334155; padding: 6px 8px; text-align: left; }
+th { background: #0f172a; }
+.modal {
+position: fixed; inset: 0; background: rgba(2,6,23,0.82);
+display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 50;
+}
+.modal-box {
+width: 100%; max-width: 520px; background: #1e293b; border: 1px solid #475569;
+border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+}
+.modal-box.wide {
+max-width: 820px;
+}
+.assign-layout {
+display: grid;
+grid-template-columns: 1fr 1fr;
+gap: 14px;
+align-items: start;
+}
+.assign-side-order {
+background: #0f172a;
+border: 1px solid #334155;
+border-radius: 8px;
+padding: 10px;
+max-height: 60vh;
+overflow-y: auto;
+font-size: 12px;
+}
+@media (max-width: 680px) {
+.assign-layout {
+grid-template-columns: 1fr;
+}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="topbar">
+<div class="row">
+<strong>能力値オークション</strong>
+<span id="connBadge" class="badge">LocalSync</span>
+<span id="roomBadge" class="hidden">ROOM: -</span>
+</div>
+<div class="row">
+<button id="btnLeave" class="secondary hidden" onclick="leaveRoom()">退室</button>
+</div>
+</div>
+
+<!-- ロビー -->
+<div id="lobbyView" class="card">
+<h3>部屋作成 / 参加</h3>
+<div class="row" style="margin-bottom:10px;">
+<input id="nameInput" placeholder="表示名（例：監督A）" value="監督A" />
+<input id="moneyInput" type="number" min="1000" step="500" value="15000" style="width:120px;" />
+<select id="orderModeSelect">
+<option value="immediate">落札後すぐ配置</option>
+<option value="after">終了後まとめて配置</option>
+</select>
+<label class="row" style="font-size:13px;"><input id="spectatorCheck" type="checkbox" />観戦</label>
+</div>
+<div class="row">
+<input id="roomCodeInput" placeholder="部屋コード（6文字）" maxlength="8" style="width:150px; text-transform:uppercase;" />
+<button class="secondary" onclick="genRoomCode()">自動生成</button>
+<button onclick="createRoom()">部屋を作る（ホスト）</button>
+<button class="secondary" onclick="joinRoom()">部屋に入る</button>
+</div>
+</div>
+
+<!-- 待機室 -->
+<div id="waitingView" class="card hidden">
+<h3 id="waitingTitle">待機室</h3>
+<ul id="waitingList"></ul>
+<button id="btnStartGame" class="warn hidden" onclick="hostStartGame()">オークション開始</button>
+</div>
+
+<!-- メイン画面 -->
+<div id="gameView" class="hidden">
+<div class="tabs" style="margin-bottom:10px;">
+<button id="tabAuction" class="active" onclick="switchTab('auction')">競り</button>
+<button id="tabOrders" onclick="switchTab('orders')">オーダー表</button>
+<button id="tabMembers" onclick="switchTab('members')">参加者/管理</button>
+</div>
+
+<div id="panelAuction" class="card">
+<div class="player-card">
+<div class="row" style="justify-content:space-between;">
+<div>
+<span id="curRoleBadge" class="badge">野手</span>
+<strong id="curName" style="font-size:22px; margin-left:6px;">-</strong>
+</div>
+<div id="remainPoolText" style="font-size:13px; color:#94a3b8;">残り - 人</div>
+</div>
+<div id="curStats" class="stats-grid"></div>
+<div class="bid-bar">
+<div>最高提示: <strong id="highBidText">0P</strong></div>
+<div>提示者: <strong id="highBidderText">-</strong></div>
+</div>
+<div class="row" style="justify-content:space-between; font-size:13px;">
+<div>残金: <strong id="myMoneyText">0P</strong></div>
+<div id="myCountsText">野0/9 投0/3</div>
+</div>
+<div id="numDisplay" class="num-display">0</div>
+<div class="keypad">
+<button onclick="tapNum('7')">7</button><button onclick="tapNum('8')">8</button><button onclick="tapNum('9')">9</button>
+<button onclick="tapNum('4')">4</button><button onclick="tapNum('5')">5</button><button onclick="tapNum('6')">6</button>
+<button onclick="tapNum('1')">1</button><button onclick="tapNum('2')">2</button><button onclick="tapNum('3')">3</button>
+<button onclick="tapNum('0')">0</button><button class="secondary" onclick="clearNum()">クリア</button><button onclick="sendBid()">入札</button>
+</div>
+<div class="action-row">
+<button class="secondary" onclick="sendZeroBid()">0P入札</button>
+<button id="btnPass" class="danger" onclick="sendPass()">パス</button>
+</div>
+</div>
+<div class="card" style="margin-top:10px;">
+<strong>ログ</strong>
+<div id="logBox" class="logs"></div>
+</div>
+</div>
+
+<div id="panelOrders" class="card hidden">
+<div class="row" style="justify-content:space-between; margin-bottom:8px;">
+<strong>リアルタイムオーダー表</strong>
+<button onclick="exportTeamPng()">自チームPNG保存</button>
+</div>
+<div id="ordersContainer"></div>
+</div>
+
+<div id="panelMembers" class="card hidden">
+<strong>参加者一覧</strong>
+<div id="membersContainer" style="margin-top:8px;"></div>
+</div>
+
+<div id="panelVote" class="card hidden">
+<h3>投票（1位 3pt / 2位 1pt・自票不可）</h3>
+<div class="row">
+<select id="voteFirst"></select>
+<select id="voteSecond"></select>
+<button onclick="submitVote()">投票送信</button>
+</div>
+<div id="voteResult" style="margin-top:12px;"></div>
+</div>
+</div>
+</div>
+
+<!-- 即配置モーダル -->
+<div id="assignModal" class="modal hidden">
+<div class="modal-box wide">
+<h3 id="assignTitle">選手配置</h3>
+<div class="assign-layout">
+<div style="display:flex; flex-direction:column; gap:10px;">
+<div id="assignControls" class="row"></div>
+<button onclick="confirmAssign()">配置を確定</button>
+</div>
+<div id="assignMyOrder" class="assign-side-order"></div>
+</div>
+</div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+// Firebase Realtime Database 設定（databaseURL は Console の表示と完全一致させること）
+const FIREBASE_CONFIG = {
+apiKey: "AIzaSyCzojioSx-Pa8Vuq_mdgqZy6oxP0IFDp0k",
+authDomain: "dyaokk-e3da6.firebaseapp.com",
+databaseURL: "https://dyaokk-e3da6-default-rtdb.asia-southeast1.firebasedatabase.app",
+projectId: "dyaokk-e3da6",
+storageBucket: "dyaokk-e3da6.firebasestorage.app",
+messagingSenderId: "1011534363229",
+appId: "1:1011534363229:web:6aa0cd28c87ed115d5ebb4"
+};
+
+const POSITIONS = ["捕","一","二","三","遊","左","中","右","DH"];
+const PITCH_ROLES = ["先発","中継ぎ","抑え"];
+
+const BATTERS = [
+{ id: "b001", role: "batter", team: "T01", slot: "1", name: "伊達", bat: "両", pos: "左", stats: { 長: 7, ヒ: 9, 巧: 8, 足: 9 } },
+{ id: "b002", role: "batter", team: "T01", slot: "2", name: "韮崎", bat: "右", pos: "遊", stats: { 長: 6, ヒ: 7, 巧: 9, 足: 7 } },
+{ id: "b003", role: "batter", team: "T01", slot: "3", name: "レノン", bat: "左", pos: "中", stats: { 長: 8, ヒ: 10, 巧: 7, 足: 8 } },
+{ id: "b004", role: "batter", team: "T01", slot: "4", name: "郷野", bat: "右", pos: "一", stats: { 長: 9, ヒ: 7, 巧: 6, 足: 5 } },
+{ id: "b005", role: "batter", team: "T01", slot: "5", name: "ゴンザレス", bat: "右", pos: "右", stats: { 長: 10, ヒ: 5, 巧: 4, 足: 4 } },
+{ id: "b006", role: "batter", team: "T01", slot: "6", name: "堂本", bat: "右", pos: "三", stats: { 長: 8, ヒ: 4, 巧: 4, 足: 5 } },
+{ id: "b007", role: "batter", team: "T01", slot: "7", name: "兵藤", bat: "左", pos: "二", stats: { 長: 6, ヒ: 8, 巧: 7, 足: 6 } },
+{ id: "b008", role: "batter", team: "T01", slot: "8", name: "蔵野", bat: "右", pos: "捕", stats: { 長: 8, ヒ: 4, 巧: 6, 足: 4 } },
+{ id: "b009", role: "batter", team: "T01", slot: "bench", name: "飯沼", bat: "両", pos: "控", stats: { 長: 6, ヒ: 10, 巧: 6, 足: 8 } },
+{ id: "b010", role: "batter", team: "T01", slot: "bench", name: "手嶋", bat: "右", pos: "控", stats: { 長: 6, ヒ: 7, 巧: 6, 足: 6 } },
+{ id: "b011", role: "batter", team: "T01", slot: "bench", name: "村瀬", bat: "左", pos: "控", stats: { 長: 5, ヒ: 6, 巧: 8, 足: 8 } },
+{ id: "b012", role: "batter", team: "T01", slot: "bench", name: "等々力", bat: "右", pos: "控", stats: { 長: 9, ヒ: 2, 巧: 7, 足: 4 } },
+{ id: "b013", role: "batter", team: "T01", slot: "bench", name: "樋口", bat: "左", pos: "控", stats: { 長: 7, ヒ: 8, 巧: 7, 足: 7 } },
+{ id: "b014", role: "batter", team: "T01", slot: "bench", name: "マクブライト", bat: "右", pos: "控", stats: { 長: 10, ヒ: 4, 巧: 1, 足: 1 } },
+{ id: "b015", role: "batter", team: "T01", slot: "bench", name: "大友", bat: "右", pos: "控", stats: { 長: 8, ヒ: 5, 巧: 7, 足: 9 } },
+{ id: "b016", role: "batter", team: "T01", slot: "bench", name: "西尾", bat: "右", pos: "控", stats: { 長: 7, ヒ: 5, 巧: 3, 足: 4 } },
+{ id: "b017", role: "batter", team: "T02", slot: "1", name: "柳沢", bat: "左", pos: "三", stats: { 長: 7, ヒ: 7, 巧: 6, 足: 7 } },
+{ id: "b018", role: "batter", team: "T02", slot: "2", name: "谷野", bat: "右", pos: "二", stats: { 長: 4, ヒ: 7, 巧: 8, 足: 6 } },
+{ id: "b019", role: "batter", team: "T02", slot: "3", name: "久野", bat: "左", pos: "右", stats: { 長: 7, ヒ: 9, 巧: 6, 足: 6 } },
+{ id: "b020", role: "batter", team: "T02", slot: "4", name: "カラーゾ", bat: "右", pos: "一", stats: { 長: 9, ヒ: 6, 巧: 4, 足: 5 } },
+{ id: "b021", role: "batter", team: "T02", slot: "5", name: "江森", bat: "右", pos: "中", stats: { 長: 8, ヒ: 6, 巧: 4, 足: 4 } },
+{ id: "b022", role: "batter", team: "T02", slot: "6", name: "大菅", bat: "右", pos: "左", stats: { 長: 7, ヒ: 7, 巧: 5, 足: 6 } },
+{ id: "b023", role: "batter", team: "T02", slot: "7", name: "金杉", bat: "左", pos: "遊", stats: { 長: 6, ヒ: 7, 巧: 7, 足: 7 } },
+{ id: "b024", role: "batter", team: "T02", slot: "8", name: "片野坂", bat: "右", pos: "捕", stats: { 長: 6, ヒ: 6, 巧: 6, 足: 6 } },
+{ id: "b025", role: "batter", team: "T02", slot: "bench", name: "丸居", bat: "左", pos: "控", stats: { 長: 6, ヒ: 8, 巧: 5, 足: 8 } },
+{ id: "b026", role: "batter", team: "T02", slot: "bench", name: "筧", bat: "右", pos: "控", stats: { 長: 5, ヒ: 7, 巧: 6, 足: 9 } },
+{ id: "b027", role: "batter", team: "T02", slot: "bench", name: "沢田", bat: "左", pos: "控", stats: { 長: 6, ヒ: 8, 巧: 6, 足: 7 } },
+{ id: "b028", role: "batter", team: "T02", slot: "bench", name: "鈴木", bat: "右", pos: "控", stats: { 長: 7, ヒ: 6, 巧: 5, 足: 7 } },
+{ id: "b029", role: "batter", team: "T02", slot: "bench", name: "アルフォンソ", bat: "右", pos: "控", stats: { 長: 8, ヒ: 8, 巧: 8, 足: 8 } },
+{ id: "b030", role: "batter", team: "T02", slot: "bench", name: "内山", bat: "右", pos: "控", stats: { 長: 7, ヒ: 5, 巧: 4, 足: 4 } },
+{ id: "b031", role: "batter", team: "T02", slot: "bench", name: "根本", bat: "右", pos: "控", stats: { 長: 6, ヒ: 4, 巧: 6, 足: 4 } },
+{ id: "b032", role: "batter", team: "T02", slot: "bench", name: "スミス", bat: "右", pos: "控", stats: { 長: 9, ヒ: 4, 巧: 3, 足: 4 } },
+{ id: "b033", role: "batter", team: "T03", slot: "1", name: "佐々木", bat: "両", pos: "三", stats: { 長: 6, ヒ: 7, 巧: 7, 足: 10 } },
+{ id: "b034", role: "batter", team: "T03", slot: "2", name: "丹羽", bat: "右", pos: "二", stats: { 長: 5, ヒ: 8, 巧: 10, 足: 9 } },
+{ id: "b035", role: "batter", team: "T03", slot: "3", name: "滝川", bat: "左", pos: "中", stats: { 長: 7, ヒ: 10, 巧: 8, 足: 9 } },
+{ id: "b036", role: "batter", team: "T03", slot: "4", name: "クレメンテ", bat: "両", pos: "一", stats: { 長: 9, ヒ: 6, 巧: 5, 足: 7 } },
+{ id: "b037", role: "batter", team: "T03", slot: "5", name: "松山", bat: "右", pos: "左", stats: { 長: 7, ヒ: 8, 巧: 7, 足: 8 } },
+{ id: "b038", role: "batter", team: "T03", slot: "6", name: "辺見", bat: "右", pos: "右", stats: { 長: 6, ヒ: 7, 巧: 8, 足: 7 } },
+{ id: "b039", role: "batter", team: "T03", slot: "7", name: "設楽", bat: "右", pos: "遊", stats: { 長: 4, ヒ: 7, 巧: 9, 足: 8 } },
+{ id: "b040", role: "batter", team: "T03", slot: "8", name: "柴", bat: "右", pos: "捕", stats: { 長: 5, ヒ: 6, 巧: 7, 足: 7 } },
+{ id: "b041", role: "batter", team: "T03", slot: "bench", name: "中川", bat: "左", pos: "控", stats: { 長: 6, ヒ: 7, 巧: 7, 足: 6 } },
+{ id: "b042", role: "batter", team: "T03", slot: "bench", name: "御手洗", bat: "右", pos: "控", stats: { 長: 5, ヒ: 6, 巧: 6, 足: 10 } },
+{ id: "b043", role: "batter", team: "T03", slot: "bench", name: "千葉", bat: "右", pos: "控", stats: { 長: 7, ヒ: 7, 巧: 6, 足: 6 } },
+{ id: "b044", role: "batter", team: "T03", slot: "bench", name: "検見川", bat: "両", pos: "控", stats: { 長: 6, ヒ: 10, 巧: 6, 足: 6 } },
+{ id: "b045", role: "batter", team: "T03", slot: "bench", name: "ボカネグラ", bat: "右", pos: "控", stats: { 長: 8, ヒ: 8, 巧: 7, 足: 6 } },
+{ id: "b046", role: "batter", team: "T03", slot: "bench", name: "井上", bat: "右", pos: "控", stats: { 長: 7, ヒ: 5, 巧: 4, 足: 4 } },
+{ id: "b047", role: "batter", team: "T03", slot: "bench", name: "沼尻", bat: "右", pos: "控", stats: { 長: 5, ヒ: 6, 巧: 7, 足: 6 } },
+{ id: "b048", role: "batter", team: "T03", slot: "bench", name: "シュミット", bat: "右", pos: "控", stats: { 長: 8, ヒ: 5, 巧: 7, 足: 7 } },
+{ id: "b049", role: "batter", team: "T04", slot: "1", name: "椎名", bat: "左", pos: "三", stats: { 長: 7, ヒ: 7, 巧: 7, 足: 7 } },
+{ id: "b050", role: "batter", team: "T04", slot: "2", name: "片倉", bat: "両", pos: "遊", stats: { 長: 7, ヒ: 8, 巧: 8, 足: 8 } },
+{ id: "b051", role: "batter", team: "T04", slot: "3", name: "久我", bat: "左", pos: "中", stats: { 長: 7, ヒ: 9, 巧: 5, 足: 8 } },
+{ id: "b052", role: "batter", team: "T04", slot: "4", name: "イソンビン", bat: "右", pos: "一", stats: { 長: 10, ヒ: 3, 巧: 2, 足: 3 } },
+{ id: "b053", role: "batter", team: "T04", slot: "5", name: "有働", bat: "右", pos: "右", stats: { 長: 8, ヒ: 6, 巧: 5, 足: 7 } },
+{ id: "b054", role: "batter", team: "T04", slot: "6", name: "堀田", bat: "右", pos: "左", stats: { 長: 8, ヒ: 5, 巧: 5, 足: 5 } },
+{ id: "b055", role: "batter", team: "T04", slot: "7", name: "皆川", bat: "右", pos: "二", stats: { 長: 6, ヒ: 7, 巧: 8, 足: 7 } },
+{ id: "b056", role: "batter", team: "T04", slot: "8", name: "来生", bat: "右", pos: "捕", stats: { 長: 4, ヒ: 8, 巧: 5, 足: 5 } },
+{ id: "b057", role: "batter", team: "T04", slot: "bench", name: "佐田", bat: "両", pos: "控", stats: { 長: 5, ヒ: 7, 巧: 6, 足: 10 } },
+{ id: "b058", role: "batter", team: "T04", slot: "bench", name: "綱島", bat: "左", pos: "控", stats: { 長: 6, ヒ: 7, 巧: 8, 足: 7 } },
+{ id: "b059", role: "batter", team: "T04", slot: "bench", name: "ヘンドリクス", bat: "右", pos: "控", stats: { 長: 9, ヒ: 6, 巧: 3, 足: 3 } },
+{ id: "b060", role: "batter", team: "T04", slot: "bench", name: "池田", bat: "左", pos: "控", stats: { 長: 7, ヒ: 7, 巧: 5, 足: 8 } },
+{ id: "b061", role: "batter", team: "T04", slot: "bench", name: "マイケル", bat: "両", pos: "控", stats: { 長: 8, ヒ: 8, 巧: 6, 足: 8 } },
+{ id: "b062", role: "batter", team: "T04", slot: "bench", name: "香田", bat: "右", pos: "控", stats: { 長: 7, ヒ: 6, 巧: 7, 足: 6 } },
+{ id: "b063", role: "batter", team: "T04", slot: "bench", name: "小林", bat: "右", pos: "控", stats: { 長: 8, ヒ: 3, 巧: 3, 足: 5 } },
+{ id: "b064", role: "batter", team: "T04", slot: "bench", name: "山名", bat: "右", pos: "控", stats: { 長: 7, ヒ: 6, 巧: 6, 足: 5 } },
+{ id: "b065", role: "batter", team: "T05", slot: "1", name: "生駒", bat: "両", pos: "右", stats: { 長: 6, ヒ: 6, 巧: 6, 足: 7 } },
+{ id: "b066", role: "batter", team: "T05", slot: "2", name: "市村", bat: "左", pos: "三", stats: { 長: 5, ヒ: 4, 巧: 7, 足: 6 } },
+{ id: "b067", role: "batter", team: "T05", slot: "3", name: "ヴェラスケス", bat: "両", pos: "遊", stats: { 長: 8, ヒ: 10, 巧: 9, 足: 10 } },
+{ id: "b068", role: "batter", team: "T05", slot: "4", name: "サザーランド", bat: "両", pos: "中", stats: { 長: 10, ヒ: 8, 巧: 8, 足: 8 } },
+{ id: "b069", role: "batter", team: "T05", slot: "5", name: "蛯名", bat: "左", pos: "左", stats: { 長: 7, ヒ: 3, 巧: 4, 足: 4 } },
+{ id: "b070", role: "batter", team: "T05", slot: "6", name: "大津", bat: "右", pos: "一", stats: { 長: 5, ヒ: 7, 巧: 4, 足: 6 } },
+{ id: "b071", role: "batter", team: "T05", slot: "7", name: "青柳", bat: "右", pos: "二", stats: { 長: 5, ヒ: 4, 巧: 7, 足: 7 } },
+{ id: "b072", role: "batter", team: "T05", slot: "8", name: "古川", bat: "右", pos: "捕", stats: { 長: 4, ヒ: 3, 巧: 6, 足: 7 } },
+{ id: "b073", role: "batter", team: "T05", slot: "bench", name: "ゲイナー", bat: "左", pos: "控", stats: { 長: 10, ヒ: 6, 巧: 6, 足: 3 } },
+{ id: "b074", role: "batter", team: "T05", slot: "bench", name: "花田", bat: "右", pos: "控", stats: { 長: 7, ヒ: 2, 巧: 3, 足: 3 } },
+{ id: "b075", role: "batter", team: "T05", slot: "bench", name: "中台", bat: "右", pos: "控", stats: { 長: 5, ヒ: 7, 巧: 5, 足: 5 } },
+{ id: "b076", role: "batter", team: "T05", slot: "bench", name: "藤代", bat: "左", pos: "控", stats: { 長: 6, ヒ: 6, 巧: 6, 足: 6 } },
+{ id: "b077", role: "batter", team: "T05", slot: "bench", name: "立原", bat: "右", pos: "控", stats: { 長: 7, ヒ: 2, 巧: 4, 足: 2 } },
+{ id: "b078", role: "batter", team: "T05", slot: "bench", name: "仁科", bat: "右", pos: "控", stats: { 長: 6, ヒ: 7, 巧: 9, 足: 9 } },
+{ id: "b079", role: "batter", team: "T05", slot: "bench", name: "高浪", bat: "右", pos: "控", stats: { 長: 6, ヒ: 4, 巧: 6, 足: 6 } },
+{ id: "b080", role: "batter", team: "T05", slot: "bench", name: "大塚", bat: "右", pos: "控", stats: { 長: 6, ヒ: 5, 巧: 7, 足: 7 } },
+{ id: "b081", role: "batter", team: "T06", slot: "1", name: "倉科", bat: "両", pos: "右", stats: { 長: 6, ヒ: 10, 巧: 5, 足: 10 } },
+{ id: "b082", role: "batter", team: "T06", slot: "2", name: "粕谷", bat: "右", pos: "中", stats: { 長: 6, ヒ: 6, 巧: 6, 足: 9 } },
+{ id: "b083", role: "batter", team: "T06", slot: "3", name: "桐野", bat: "右", pos: "三", stats: { 長: 9, ヒ: 3, 巧: 9, 足: 3 } },
+{ id: "b084", role: "batter", team: "T06", slot: "4", name: "ガルシア", bat: "右", pos: "一", stats: { 長: 10, ヒ: 7, 巧: 1, 足: 1 } },
+{ id: "b085", role: "batter", team: "T06", slot: "5", name: "梶山", bat: "右", pos: "二", stats: { 長: 8, ヒ: 5, 巧: 3, 足: 3 } },
+{ id: "b086", role: "batter", team: "T06", slot: "6", name: "脇坂", bat: "右", pos: "左", stats: { 長: 8, ヒ: 3, 巧: 7, 足: 7 } },
+{ id: "b087", role: "batter", team: "T06", slot: "7", name: "猪熊", bat: "右", pos: "捕", stats: { 長: 7, ヒ: 7, 巧: 2, 足: 1 } },
+{ id: "b088", role: "batter", team: "T06", slot: "8", name: "西森", bat: "左", pos: "遊", stats: { 長: 1, ヒ: 8, 巧: 10, 足: 8 } },
+{ id: "b089", role: "batter", team: "T06", slot: "bench", name: "松橋", bat: "両", pos: "控", stats: { 長: 5, ヒ: 7, 巧: 7, 足: 10 } },
+{ id: "b090", role: "batter", team: "T06", slot: "bench", name: "安東", bat: "右", pos: "控", stats: { 長: 7, ヒ: 8, 巧: 1, 足: 1 } },
+{ id: "b091", role: "batter", team: "T06", slot: "bench", name: "石川", bat: "右", pos: "控", stats: { 長: 5, ヒ: 5, 巧: 5, 足: 5 } },
+{ id: "b092", role: "batter", team: "T06", slot: "bench", name: "真木", bat: "左", pos: "控", stats: { 長: 5, ヒ: 10, 巧: 10, 足: 9 } },
+{ id: "b093", role: "batter", team: "T06", slot: "bench", name: "エスピノーサ", bat: "右", pos: "控", stats: { 長: 8, ヒ: 2, 巧: 8, 足: 8 } },
+{ id: "b094", role: "batter", team: "T06", slot: "bench", name: "森田", bat: "左", pos: "控", stats: { 長: 3, ヒ: 7, 巧: 7, 足: 7 } },
+{ id: "b095", role: "batter", team: "T06", slot: "bench", name: "佐久間", bat: "右", pos: "控", stats: { 長: 4, ヒ: 8, 巧: 3, 足: 3 } },
+{ id: "b096", role: "batter", team: "T06", slot: "bench", name: "米村", bat: "右", pos: "控", stats: { 長: 6, ヒ: 6, 巧: 7, 足: 6 } },
+{ id: "b097", role: "batter", team: "T07", slot: "1", name: "村下", bat: "右", pos: "右", stats: { 長: 6, ヒ: 7, 巧: 6, 足: 7 } },
+{ id: "b098", role: "batter", team: "T07", slot: "2", name: "植松", bat: "右", pos: "二", stats: { 長: 6, ヒ: 6, 巧: 9, 足: 5 } },
+{ id: "b099", role: "batter", team: "T07", slot: "3", name: "新堂(勇)", bat: "両", pos: "三", stats: { 長: 7, ヒ: 7, 巧: 8, 足: 9 } },
+{ id: "b100", role: "batter", team: "T07", slot: "4", name: "甲本", bat: "左", pos: "捕", stats: { 長: 8, ヒ: 7, 巧: 6, 足: 3 } },
+{ id: "b101", role: "batter", team: "T07", slot: "5", name: "デュラン", bat: "右", pos: "一", stats: { 長: 7, ヒ: 7, 巧: 7, 足: 3 } },
+{ id: "b102", role: "batter", team: "T07", slot: "6", name: "福田", bat: "右", pos: "左", stats: { 長: 7, ヒ: 6, 巧: 6, 足: 8 } },
+{ id: "b103", role: "batter", team: "T07", slot: "7", name: "松尾", bat: "右", pos: "遊", stats: { 長: 5, ヒ: 7, 巧: 7, 足: 7 } },
+{ id: "b104", role: "batter", team: "T07", slot: "8", name: "谷口", bat: "右", pos: "中", stats: { 長: 4, ヒ: 6, 巧: 5, 足: 6 } },
+{ id: "b105", role: "batter", team: "T07", slot: "bench", name: "藤原", bat: "右", pos: "控", stats: { 長: 4, ヒ: 6, 巧: 5, 足: 5 } },
+{ id: "b106", role: "batter", team: "T07", slot: "bench", name: "横田", bat: "右", pos: "控", stats: { 長: 7, ヒ: 5, 巧: 4, 足: 7 } },
+{ id: "b107", role: "batter", team: "T07", slot: "bench", name: "新堂(浩)", bat: "右", pos: "控", stats: { 長: 6, ヒ: 8, 巧: 8, 足: 8 } },
+{ id: "b108", role: "batter", team: "T07", slot: "bench", name: "石井", bat: "右", pos: "控", stats: { 長: 6, ヒ: 6, 巧: 7, 足: 7 } },
+{ id: "b109", role: "batter", team: "T07", slot: "bench", name: "クレイトン", bat: "右", pos: "控", stats: { 長: 6, ヒ: 9, 巧: 2, 足: 2 } },
+{ id: "b110", role: "batter", team: "T07", slot: "bench", name: "蜂須賀", bat: "右", pos: "控", stats: { 長: 8, ヒ: 6, 巧: 9, 足: 3 } },
+{ id: "b111", role: "batter", team: "T07", slot: "bench", name: "山河", bat: "右", pos: "控", stats: { 長: 7, ヒ: 6, 巧: 6, 足: 5 } },
+{ id: "b112", role: "batter", team: "T07", slot: "bench", name: "宇崎", bat: "右", pos: "控", stats: { 長: 7, ヒ: 8, 巧: 5, 足: 5 } },
+{ id: "b113", role: "batter", team: "T08", slot: "1", name: "島津", bat: "左", pos: "三", stats: { 長: 8, ヒ: 7, 巧: 7, 足: 10 } },
+{ id: "b114", role: "batter", team: "T08", slot: "2", name: "浅木", bat: "右", pos: "遊", stats: { 長: 6, ヒ: 8, 巧: 8, 足: 6 } },
+{ id: "b115", role: "batter", team: "T08", slot: "3", name: "小山田", bat: "右", pos: "二", stats: { 長: 7, ヒ: 9, 巧: 9, 足: 7 } },
+{ id: "b116", role: "batter", team: "T08", slot: "4", name: "柴田", bat: "右", pos: "一", stats: { 長: 9, ヒ: 6, 巧: 5, 足: 5 } },
+{ id: "b117", role: "batter", team: "T08", slot: "5", name: "篠原", bat: "右", pos: "右", stats: { 長: 8, ヒ: 6, 巧: 4, 足: 3 } },
+{ id: "b118", role: "batter", team: "T08", slot: "6", name: "三池", bat: "両", pos: "左", stats: { 長: 7, ヒ: 7, 巧: 7, 足: 7 } },
+{ id: "b119", role: "batter", team: "T08", slot: "7", name: "秋谷", bat: "左", pos: "中", stats: { 長: 5, ヒ: 8, 巧: 7, 足: 7 } },
+{ id: "b120", role: "batter", team: "T08", slot: "8", name: "徳重", bat: "右", pos: "捕", stats: { 長: 7, ヒ: 6, 巧: 9, 足: 7 } },
+{ id: "b121", role: "batter", team: "T08", slot: "bench", name: "望月", bat: "左", pos: "控", stats: { 長: 7, ヒ: 7, 巧: 7, 足: 9 } },
+{ id: "b122", role: "batter", team: "T08", slot: "bench", name: "横井", bat: "右", pos: "控", stats: { 長: 6, ヒ: 5, 巧: 8, 足: 8 } },
+{ id: "b123", role: "batter", team: "T08", slot: "bench", name: "戸井田", bat: "右", pos: "控", stats: { 長: 8, ヒ: 6, 巧: 8, 足: 3 } },
+{ id: "b124", role: "batter", team: "T08", slot: "bench", name: "吉川", bat: "両", pos: "控", stats: { 長: 6, ヒ: 9, 巧: 9, 足: 6 } },
+{ id: "b125", role: "batter", team: "T08", slot: "bench", name: "高居", bat: "右", pos: "控", stats: { 長: 6, ヒ: 6, 巧: 7, 足: 6 } },
+{ id: "b126", role: "batter", team: "T08", slot: "bench", name: "柿沼", bat: "右", pos: "控", stats: { 長: 7, ヒ: 3, 巧: 5, 足: 6 } },
+{ id: "b127", role: "batter", team: "T08", slot: "bench", name: "川又", bat: "右", pos: "控", stats: { 長: 8, ヒ: 5, 巧: 7, 足: 7 } },
+{ id: "b128", role: "batter", team: "T08", slot: "bench", name: "須藤", bat: "右", pos: "控", stats: { 長: 4, ヒ: 6, 巧: 5, 足: 5 } },
+{ id: "b129", role: "batter", team: "T09", slot: "1", name: "倉橋", bat: "左", pos: "二", stats: { 長: 7, ヒ: 6, 巧: 9, 足: 8 } },
+{ id: "b130", role: "batter", team: "T09", slot: "2", name: "宇賀神", bat: "右", pos: "一", stats: { 長: 9, ヒ: 6, 巧: 5, 足: 6 } },
+{ id: "b131", role: "batter", team: "T09", slot: "3", name: "沢口", bat: "左", pos: "三", stats: { 長: 9, ヒ: 5, 巧: 7, 足: 5 } },
+{ id: "b132", role: "batter", team: "T09", slot: "4", name: "長沼", bat: "右", pos: "中", stats: { 長: 7, ヒ: 8, 巧: 6, 足: 5 } },
+{ id: "b133", role: "batter", team: "T09", slot: "5", name: "キンテーロ", bat: "左", pos: "左", stats: { 長: 9, ヒ: 4, 巧: 4, 足: 5 } },
+{ id: "b134", role: "batter", team: "T09", slot: "6", name: "大庭", bat: "右", pos: "右", stats: { 長: 8, ヒ: 5, 巧: 5, 足: 9 } },
+{ id: "b135", role: "batter", team: "T09", slot: "7", name: "宮津", bat: "左", pos: "遊", stats: { 長: 6, ヒ: 8, 巧: 6, 足: 6 } },
+{ id: "b136", role: "batter", team: "T09", slot: "8", name: "寺沢", bat: "右", pos: "捕", stats: { 長: 7, ヒ: 7, 巧: 6, 足: 4 } },
+{ id: "b137", role: "batter", team: "T09", slot: "bench", name: "下井戸", bat: "両", pos: "控", stats: { 長: 6, ヒ: 8, 巧: 9, 足: 7 } },
+{ id: "b138", role: "batter", team: "T09", slot: "bench", name: "梅木", bat: "右", pos: "控", stats: { 長: 8, ヒ: 5, 巧: 7, 足: 4 } },
+{ id: "b139", role: "batter", team: "T09", slot: "bench", name: "伴", bat: "左", pos: "控", stats: { 長: 6, ヒ: 5, 巧: 6, 足: 8 } },
+{ id: "b140", role: "batter", team: "T09", slot: "bench", name: "迫田", bat: "右", pos: "控", stats: { 長: 9, ヒ: 3, 巧: 7, 足: 4 } },
+{ id: "b141", role: "batter", team: "T09", slot: "bench", name: "成沢", bat: "左", pos: "控", stats: { 長: 6, ヒ: 4, 巧: 7, 足: 7 } },
+{ id: "b142", role: "batter", team: "T09", slot: "bench", name: "フィッシャー", bat: "右", pos: "控", stats: { 長: 10, ヒ: 6, 巧: 2, 足: 5 } },
+{ id: "b143", role: "batter", team: "T09", slot: "bench", name: "三角", bat: "右", pos: "控", stats: { 長: 8, ヒ: 5, 巧: 6, 足: 9 } },
+{ id: "b144", role: "batter", team: "T09", slot: "bench", name: "石島", bat: "右", pos: "控", stats: { 長: 7, ヒ: 6, 巧: 3, 足: 4 } },
+{ id: "b145", role: "batter", team: "T10", slot: "1", name: "白戸", bat: "両", pos: "遊", stats: { 長: 5, ヒ: 8, 巧: 7, 足: 10 } },
+{ id: "b146", role: "batter", team: "T10", slot: "2", name: "因幡", bat: "左", pos: "二", stats: { 長: 7, ヒ: 8, 巧: 6, 足: 9 } },
+{ id: "b147", role: "batter", team: "T10", slot: "3", name: "尾形", bat: "右", pos: "左", stats: { 長: 7, ヒ: 7, 巧: 7, 足: 8 } },
+{ id: "b148", role: "batter", team: "T10", slot: "4", name: "グッドマン", bat: "右", pos: "一", stats: { 長: 8, ヒ: 6, 巧: 5, 足: 7 } },
+{ id: "b149", role: "batter", team: "T10", slot: "5", name: "赤井", bat: "右", pos: "右", stats: { 長: 7, ヒ: 7, 巧: 5, 足: 8 } },
+{ id: "b150", role: "batter", team: "T10", slot: "6", name: "諸岡", bat: "右", pos: "三", stats: { 長: 7, ヒ: 6, 巧: 6, 足: 8 } },
+{ id: "b151", role: "batter", team: "T10", slot: "7", name: "早乙女", bat: "両", pos: "中", stats: { 長: 5, ヒ: 7, 巧: 6, 足: 9 } },
+{ id: "b152", role: "batter", team: "T10", slot: "8", name: "籾井", bat: "右", pos: "捕", stats: { 長: 5, ヒ: 8, 巧: 5, 足: 8 } },
+{ id: "b153", role: "batter", team: "T10", slot: "bench", name: "山脇", bat: "両", pos: "控", stats: { 長: 6, ヒ: 8, 巧: 5, 足: 8 } },
+{ id: "b154", role: "batter", team: "T10", slot: "bench", name: "岩沢", bat: "右", pos: "控", stats: { 長: 6, ヒ: 7, 巧: 6, 足: 6 } },
+{ id: "b155", role: "batter", team: "T10", slot: "bench", name: "保田", bat: "左", pos: "控", stats: { 長: 5, ヒ: 7, 巧: 7, 足: 8 } },
+{ id: "b156", role: "batter", team: "T10", slot: "bench", name: "ピータース", bat: "右", pos: "控", stats: { 長: 8, ヒ: 5, 巧: 5, 足: 9 } },
+{ id: "b157", role: "batter", team: "T10", slot: "bench", name: "田丸", bat: "右", pos: "控", stats: { 長: 3, ヒ: 8, 巧: 5, 足: 9 } },
+{ id: "b158", role: "batter", team: "T10", slot: "bench", name: "早瀬", bat: "右", pos: "控", stats: { 長: 5, ヒ: 6, 巧: 7, 足: 10 } },
+{ id: "b159", role: "batter", team: "T10", slot: "bench", name: "飯村", bat: "右", pos: "控", stats: { 長: 7, ヒ: 6, 巧: 5, 足: 7 } },
+{ id: "b160", role: "batter", team: "T10", slot: "bench", name: "徳田", bat: "右", pos: "控", stats: { 長: 6, ヒ: 7, 巧: 6, 足: 2 } },
+{ id: "b161", role: "batter", team: "T11", slot: "1", name: "水越", bat: "左", pos: "左", stats: { 長: 6, ヒ: 8, 巧: 8, 足: 9 } },
+{ id: "b162", role: "batter", team: "T11", slot: "2", name: "苅野", bat: "右", pos: "三", stats: { 長: 7, ヒ: 7, 巧: 7, 足: 8 } },
+{ id: "b163", role: "batter", team: "T11", slot: "3", name: "武嶋", bat: "右", pos: "二", stats: { 長: 8, ヒ: 8, 巧: 6, 足: 8 } },
+{ id: "b164", role: "batter", team: "T11", slot: "4", name: "若山", bat: "右", pos: "一", stats: { 長: 8, ヒ: 5, 巧: 5, 足: 6 } },
+{ id: "b165", role: "batter", team: "T11", slot: "5", name: "北岡", bat: "右", pos: "右", stats: { 長: 7, ヒ: 6, 巧: 6, 足: 8 } },
+{ id: "b166", role: "batter", team: "T11", slot: "6", name: "六角", bat: "左", pos: "中", stats: { 長: 5, ヒ: 7, 巧: 8, 足: 8 } },
+{ id: "b167", role: "batter", team: "T11", slot: "7", name: "納谷", bat: "右", pos: "遊", stats: { 長: 6, ヒ: 6, 巧: 10, 足: 7 } },
+{ id: "b168", role: "batter", team: "T11", slot: "8", name: "露木", bat: "右", pos: "捕", stats: { 長: 5, ヒ: 5, 巧: 7, 足: 5 } },
+{ id: "b169", role: "batter", team: "T11", slot: "bench", name: "沖本", bat: "両", pos: "控", stats: { 長: 7, ヒ: 7, 巧: 9, 足: 9 } },
+{ id: "b170", role: "batter", team: "T11", slot: "bench", name: "ラドフォード", bat: "左", pos: "控", stats: { 長: 7, ヒ: 8, 巧: 4, 足: 5 } },
+{ id: "b171", role: "batter", team: "T11", slot: "bench", name: "伊吹", bat: "右", pos: "控", stats: { 長: 9, ヒ: 5, 巧: 4, 足: 9 } },
+{ id: "b172", role: "batter", team: "T11", slot: "bench", name: "布施", bat: "右", pos: "控", stats: { 長: 7, ヒ: 7, 巧: 5, 足: 6 } },
+{ id: "b173", role: "batter", team: "T11", slot: "bench", name: "堀越", bat: "右", pos: "控", stats: { 長: 6, ヒ: 7, 巧: 7, 足: 8 } },
+{ id: "b174", role: "batter", team: "T11", slot: "bench", name: "山畑", bat: "両", pos: "控", stats: { 長: 4, ヒ: 7, 巧: 7, 足: 9 } },
+{ id: "b175", role: "batter", team: "T11", slot: "bench", name: "塩尻", bat: "右", pos: "控", stats: { 長: 5, ヒ: 6, 巧: 5, 足: 6 } },
+{ id: "b176", role: "batter", team: "T11", slot: "bench", name: "小谷内", bat: "右", pos: "控", stats: { 長: 7, ヒ: 6, 巧: 6, 足: 10 } },
+{ id: "b177", role: "batter", team: "T12", slot: "1", name: "宗像", bat: "左", pos: "中", stats: { 長: 8, ヒ: 6, 巧: 6, 足: 9 } },
+{ id: "b178", role: "batter", team: "T12", slot: "2", name: "鬼塚", bat: "右", pos: "左", stats: { 長: 8, ヒ: 7, 巧: 6, 足: 5 } },
+{ id: "b179", role: "batter", team: "T12", slot: "3", name: "黒岩", bat: "右", pos: "右", stats: { 長: 9, ヒ: 6, 巧: 5, 足: 6 } },
+{ id: "b180", role: "batter", team: "T12", slot: "4", name: "シモンズ", bat: "右", pos: "一", stats: { 長: 10, ヒ: 4, 巧: 4, 足: 3 } },
+{ id: "b181", role: "batter", team: "T12", slot: "5", name: "藤山", bat: "右", pos: "捕", stats: { 長: 8, ヒ: 5, 巧: 5, 足: 5 } },
+{ id: "b182", role: "batter", team: "T12", slot: "6", name: "時田", bat: "右", pos: "二", stats: { 長: 5, ヒ: 7, 巧: 8, 足: 6 } },
+{ id: "b183", role: "batter", team: "T12", slot: "7", name: "磯野", bat: "右", pos: "三", stats: { 長: 7, ヒ: 5, 巧: 3, 足: 7 } },
+{ id: "b184", role: "batter", team: "T12", slot: "8", name: "赤城", bat: "右", pos: "遊", stats: { 長: 6, ヒ: 5, 巧: 8, 足: 6 } },
+{ id: "b185", role: "batter", team: "T12", slot: "bench", name: "可児", bat: "両", pos: "控", stats: { 長: 6, ヒ: 9, 巧: 8, 足: 7 } },
+{ id: "b186", role: "batter", team: "T12", slot: "bench", name: "ペンローズ", bat: "左", pos: "控", stats: { 長: 9, ヒ: 4, 巧: 4, 足: 5 } },
+{ id: "b187", role: "batter", team: "T12", slot: "bench", name: "サンディーノ", bat: "左", pos: "控", stats: { 長: 8, ヒ: 6, 巧: 5, 足: 5 } },
+{ id: "b188", role: "batter", team: "T12", slot: "bench", name: "一寸木", bat: "右", pos: "控", stats: { 長: 3, ヒ: 8, 巧: 8, 足: 5 } },
+{ id: "b189", role: "batter", team: "T12", slot: "bench", name: "松沢", bat: "両", pos: "控", stats: { 長: 5, ヒ: 6, 巧: 7, 足: 6 } },
+{ id: "b190", role: "batter", team: "T12", slot: "bench", name: "大浦", bat: "右", pos: "控", stats: { 長: 6, ヒ: 6, 巧: 5, 足: 4 } },
+{ id: "b191", role: "batter", team: "T12", slot: "bench", name: "河西", bat: "左", pos: "控", stats: { 長: 5, ヒ: 7, 巧: 9, 足: 7 } },
+{ id: "b192", role: "batter", team: "T12", slot: "bench", name: "加古", bat: "右", pos: "控", stats: { 長: 6, ヒ: 5, 巧: 8, 足: 9 } }
+];
+
+const PITCHERS = [
+{ id: "p001", role: "pitcher", team: "T01", slot: "starter", name: "夏野", hand: "右", stats: { コン: 6, スタ: 7 } },
+{ id: "p002", role: "pitcher", team: "T01", slot: "bench", name: "末永", hand: "左", stats: { コン: 10, スタ: 4 } },
+{ id: "p003", role: "pitcher", team: "T01", slot: "bench", name: "羽田", hand: "右", stats: { コン: 7, スタ: 7 } },
+{ id: "p004", role: "pitcher", team: "T01", slot: "bench", name: "曽根", hand: "左", stats: { コン: 8, スタ: 3 } },
+{ id: "p005", role: "pitcher", team: "T01", slot: "bench", name: "南", hand: "右", stats: { コン: 6, スタ: 3 } },
+{ id: "p006", role: "pitcher", team: "T02", slot: "starter", name: "雑賀", hand: "右", stats: { コン: 7, スタ: 9 } },
+{ id: "p007", role: "pitcher", team: "T02", slot: "bench", name: "橋爪", hand: "左", stats: { コン: 10, スタ: 8 } },
+{ id: "p008", role: "pitcher", team: "T02", slot: "bench", name: "笹原", hand: "右", stats: { コン: 7, スタ: 6 } },
+{ id: "p009", role: "pitcher", team: "T02", slot: "bench", name: "向居", hand: "左", stats: { コン: 7, スタ: 3 } },
+{ id: "p010", role: "pitcher", team: "T02", slot: "bench", name: "グラン", hand: "右", stats: { コン: 6, スタ: 3 } },
+{ id: "p011", role: "pitcher", team: "T03", slot: "starter", name: "鷲尾", hand: "右", stats: { コン: 8, スタ: 6 } },
+{ id: "p012", role: "pitcher", team: "T03", slot: "bench", name: "北見", hand: "右", stats: { コン: 8, スタ: 7 } },
+{ id: "p013", role: "pitcher", team: "T03", slot: "bench", name: "湯川", hand: "右", stats: { コン: 9, スタ: 7 } },
+{ id: "p014", role: "pitcher", team: "T03", slot: "bench", name: "保谷", hand: "左", stats: { コン: 6, スタ: 3 } },
+{ id: "p015", role: "pitcher", team: "T03", slot: "bench", name: "町田", hand: "右", stats: { コン: 5, スタ: 3 } },
+{ id: "p016", role: "pitcher", team: "T04", slot: "starter", name: "比嘉", hand: "左", stats: { コン: 6, スタ: 6 } },
+{ id: "p017", role: "pitcher", team: "T04", slot: "bench", name: "野々垣", hand: "右", stats: { コン: 10, スタ: 6 } },
+{ id: "p018", role: "pitcher", team: "T04", slot: "bench", name: "深見", hand: "右", stats: { コン: 6, スタ: 6 } },
+{ id: "p019", role: "pitcher", team: "T04", slot: "bench", name: "日村", hand: "左", stats: { コン: 7, スタ: 4 } },
+{ id: "p020", role: "pitcher", team: "T04", slot: "bench", name: "六反田", hand: "右", stats: { コン: 7, スタ: 1 } },
+{ id: "p021", role: "pitcher", team: "T05", slot: "starter", name: "南方", hand: "右", stats: { コン: 10, スタ: 6 } },
+{ id: "p022", role: "pitcher", team: "T05", slot: "bench", name: "里村", hand: "右", stats: { コン: 6, スタ: 6 } },
+{ id: "p023", role: "pitcher", team: "T05", slot: "bench", name: "三島", hand: "右", stats: { コン: 9, スタ: 4 } },
+{ id: "p024", role: "pitcher", team: "T05", slot: "bench", name: "桝渕", hand: "左", stats: { コン: 6, スタ: 8 } },
+{ id: "p025", role: "pitcher", team: "T05", slot: "bench", name: "澤井", hand: "右", stats: { コン: 5, スタ: 3 } },
+{ id: "p026", role: "pitcher", team: "T06", slot: "starter", name: "渋谷", hand: "右", stats: { コン: 3, スタ: 6 } },
+{ id: "p027", role: "pitcher", team: "T06", slot: "bench", name: "臼井", hand: "右", stats: { コン: 7, スタ: 2 } },
+{ id: "p028", role: "pitcher", team: "T06", slot: "bench", name: "柿沢", hand: "右", stats: { コン: 8, スタ: 2 } },
+{ id: "p029", role: "pitcher", team: "T06", slot: "bench", name: "加賀谷", hand: "左", stats: { コン: 10, スタ: 2 } },
+{ id: "p030", role: "pitcher", team: "T06", slot: "bench", name: "シモーネ", hand: "左", stats: { コン: 7, スタ: 2 } },
+{ id: "p031", role: "pitcher", team: "T07", slot: "starter", name: "原田", hand: "右", stats: { コン: 6, スタ: 7 } },
+{ id: "p032", role: "pitcher", team: "T07", slot: "bench", name: "副島", hand: "右", stats: { コン: 9, スタ: 7 } },
+{ id: "p033", role: "pitcher", team: "T07", slot: "bench", name: "田中", hand: "左", stats: { コン: 7, スタ: 7 } },
+{ id: "p034", role: "pitcher", team: "T07", slot: "bench", name: "飯田", hand: "右", stats: { コン: 7, スタ: 5 } },
+{ id: "p035", role: "pitcher", team: "T07", slot: "bench", name: "リャンヨンミ", hand: "左", stats: { コン: 7, スタ: 1 } },
+{ id: "p036", role: "pitcher", team: "T08", slot: "starter", name: "菅原", hand: "右", stats: { コン: 7, スタ: 7 } },
+{ id: "p037", role: "pitcher", team: "T08", slot: "bench", name: "尾崎", hand: "左", stats: { コン: 9, スタ: 4 } },
+{ id: "p038", role: "pitcher", team: "T08", slot: "bench", name: "川島", hand: "右", stats: { コン: 4, スタ: 4 } },
+{ id: "p039", role: "pitcher", team: "T08", slot: "bench", name: "柳瀬", hand: "右", stats: { コン: 8, スタ: 4 } },
+{ id: "p040", role: "pitcher", team: "T08", slot: "bench", name: "境", hand: "右", stats: { コン: 10, スタ: 1 } },
+{ id: "p041", role: "pitcher", team: "T09", slot: "starter", name: "鳴海", hand: "右", stats: { コン: 8, スタ: 5 } },
+{ id: "p042", role: "pitcher", team: "T09", slot: "bench", name: "折原", hand: "左", stats: { コン: 7, スタ: 6 } },
+{ id: "p043", role: "pitcher", team: "T09", slot: "bench", name: "奥井", hand: "右", stats: { コン: 7, スタ: 2 } },
+{ id: "p044", role: "pitcher", team: "T09", slot: "bench", name: "門馬", hand: "右", stats: { コン: 8, スタ: 4 } },
+{ id: "p045", role: "pitcher", team: "T09", slot: "bench", name: "室田", hand: "右", stats: { コン: 7, スタ: 5 } },
+{ id: "p046", role: "pitcher", team: "T10", slot: "starter", name: "ダットン", hand: "右", stats: { コン: 6, スタ: 7 } },
+{ id: "p047", role: "pitcher", team: "T10", slot: "bench", name: "鳥羽", hand: "左", stats: { コン: 7, スタ: 4 } },
+{ id: "p048", role: "pitcher", team: "T10", slot: "bench", name: "伊佐", hand: "右", stats: { コン: 8, スタ: 3 } },
+{ id: "p049", role: "pitcher", team: "T10", slot: "bench", name: "野尻", hand: "右", stats: { コン: 10, スタ: 6 } },
+{ id: "p050", role: "pitcher", team: "T10", slot: "bench", name: "長峰", hand: "右", stats: { コン: 9, スタ: 6 } },
+{ id: "p051", role: "pitcher", team: "T11", slot: "starter", name: "石狩", hand: "右", stats: { コン: 7, スタ: 5 } },
+{ id: "p052", role: "pitcher", team: "T11", slot: "bench", name: "三寺", hand: "右", stats: { コン: 8, スタ: 4 } },
+{ id: "p053", role: "pitcher", team: "T11", slot: "bench", name: "行田", hand: "右", stats: { コン: 8, スタ: 6 } },
+{ id: "p054", role: "pitcher", team: "T11", slot: "bench", name: "大方", hand: "左", stats: { コン: 6, スタ: 9 } },
+{ id: "p055", role: "pitcher", team: "T11", slot: "bench", name: "穂村", hand: "右", stats: { コン: 9, スタ: 7 } },
+{ id: "p056", role: "pitcher", team: "T12", slot: "starter", name: "ドハーティ", hand: "右", stats: { コン: 4, スタ: 10 } },
+{ id: "p057", role: "pitcher", team: "T12", slot: "bench", name: "興梠", hand: "右", stats: { コン: 4, スタ: 4 } },
+{ id: "p058", role: "pitcher", team: "T12", slot: "bench", name: "若杉", hand: "右", stats: { コン: 5, スタ: 3 } },
+{ id: "p059", role: "pitcher", team: "T12", slot: "bench", name: "古渡", hand: "右", stats: { コン: 10, スタ: 4 } },
+{ id: "p060", role: "pitcher", team: "T12", slot: "bench", name: "月岡", hand: "右", stats: { コン: 9, スタ: 3 } }
+];
+
+function buildPool() {
+const list = [...BATTERS, ...PITCHERS].map(p => structuredClone(p));
+for (let i = list.length - 1; i > 0; i--) {
+const j = Math.floor(Math.random() * (i + 1));
+[list[i], list[j]] = [list[j], list[i]];
+}
+return list;
+}
+
+function getOrCreateUid(roomCode) {
+const slot = new URLSearchParams(location.search).get("slot") || "1";
+const key = `auction_uid_${roomCode}_${slot}`;
+let uid = localStorage.getItem(key);
+if (!uid) {
+uid = "u_" + Math.random().toString(36).slice(2, 10);
+localStorage.setItem(key, uid);
+}
+return uid;
+}
+
+function normalizeState(st) {
+if (!st) return st;
+st.users = st.users || {};
+Object.entries(st.users).forEach(([uid, u]) => {
+u.uid = u.uid || uid;
+u.batters = Array.isArray(u.batters) ? u.batters : [];
+u.pitchers = Array.isArray(u.pitchers) ? u.pitchers : [];
+u.bench = Array.isArray(u.bench) ? u.bench : [];
+u.pitchExtra = Array.isArray(u.pitchExtra) ? u.pitchExtra : [];
+u.lineup = u.lineup || {};
+u.pitchOrder = u.pitchOrder || {};
+u.passed = Boolean(u.passed);
+u.kicked = Boolean(u.kicked);
+});
+st.pool = Array.isArray(st.pool) ? st.pool : [];
+st.zeroBidders = Array.isArray(st.zeroBidders) ? st.zeroBidders : [];
+st.logs = Array.isArray(st.logs) ? st.logs : [];
+st.votes = st.votes || {};
+st.settings = st.settings || { orderMode: "immediate" };
+return st;
+}
+
+let dbRef = null;
+let bc = null;
+let roomCode = "";
+let mySession = null;
+let roomState = null;
+let inputStr = "0";
+let activeTab = "auction";
+let assignedPlayerId = null;
+
+function initTransport() {
+const hasConfig = Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.databaseURL && window.firebase);
+if (hasConfig) {
+try {
+if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+document.getElementById("connBadge").textContent = "Firebase RTDB";
+return "firebase";
+} catch (e) {
+console.error(e);
+}
+}
+document.getElementById("connBadge").textContent = "LocalSync";
+return "local";
+}
+const transportMode = initTransport();
+
+function genRoomCode() {
+const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+let code = "";
+for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+document.getElementById("roomCodeInput").value = code;
+}
+
+function subscribeRoom(code) {
+if (transportMode === "firebase") {
+if (dbRef) dbRef.off();
+dbRef = firebase.database().ref("rooms/" + code);
+dbRef.on("value", snap => {
+const val = snap.val();
+if (val) onRemoteState(val);
+});
+} else {
+if (bc) bc.close();
+bc = new BroadcastChannel("auction_room_" + code);
+bc.onmessage = e => {
+if (e.data?.type === "state") onRemoteState(e.data.state);
+};
+const raw = localStorage.getItem("auction_state_" + code);
+if (raw) onRemoteState(JSON.parse(raw));
+}
+}
+
+function pushState(next) {
+normalizeState(next);
+roomState = next;
+if (transportMode === "firebase" && dbRef) {
+dbRef.set(next).catch(err => {
+console.error(err);
+alert("Firebase保存エラー: " + err.message);
+});
+} else {
+localStorage.setItem("auction_state_" + roomCode, JSON.stringify(next));
+if (bc) bc.postMessage({ type: "state", state: next });
+onRemoteState(next);
+}
+}
+
+function createRoom() {
+const code = (document.getElementById("roomCodeInput").value || "").trim().toUpperCase();
+if (!code) return alert("部屋コードを入力してください");
+roomCode = code;
+const uid = getOrCreateUid(code);
+const name = document.getElementById("nameInput").value.trim() || "ホスト";
+const money = Math.max(500, Number(document.getElementById("moneyInput").value) || 15000);
+const role = document.getElementById("spectatorCheck").checked ? "spectator" : "player";
+const orderMode = document.getElementById("orderModeSelect").value;
+
+mySession = { uid, name, code };
+const initial = {
+code,
+hostUid: uid,
+phase: "waiting",
+highBid: 0,
+highBidder: null,
+zeroBidders: [],
+current: null,
+pendingAssign: null,
+pool: buildPool(),
+logs: [`${name} が部屋を作成`],
+votes: {},
+settings: { orderMode },
+users: {
+[uid]: {
+uid, name, role, money, passed: false, kicked: false,
+batters: [], pitchers: [], bench: [], pitchExtra: [], lineup: {}, pitchOrder: {}
+}
+}
+};
+subscribeRoom(code);
+pushState(initial);
+}
+
+function joinRoom() {
+const code = (document.getElementById("roomCodeInput").value || "").trim().toUpperCase();
+if (!code) return alert("部屋コードを入力してください");
+roomCode = code;
+const uid = getOrCreateUid(code);
+const name = document.getElementById("nameInput").value.trim() || "ゲスト";
+const money = Math.max(500, Number(document.getElementById("moneyInput").value) || 15000);
+const role = document.getElementById("spectatorCheck").checked ? "spectator" : "player";
+mySession = { uid, name, code };
+subscribeRoom(code);
+
+const applyJoin = (base) => {
+const next = structuredClone(normalizeState(base || {}));
+next.users[uid] = next.users[uid] || {
+uid, name, role, money, passed: false, kicked: false,
+batters: [], pitchers: [], bench: [], pitchExtra: [], lineup: {}, pitchOrder: {}
+};
+next.users[uid].name = name;
+next.users[uid].kicked = false;
+next.logs.unshift(`${name} が入室`);
+pushState(next);
+};
+
+if (transportMode === "firebase") {
+dbRef.once("value").then(snap => {
+if (!snap.exists()) return alert("部屋が見つかりません");
+applyJoin(snap.val());
+}).catch(err => {
+console.error(err);
+alert("Firebase読込エラー: " + err.message);
+});
+} else {
+const raw = localStorage.getItem("auction_state_" + code);
+if (!raw) return alert("部屋が見つかりません");
+applyJoin(JSON.parse(raw));
+}
+}
+
+function leaveRoom() {
+if (dbRef) dbRef.off();
+location.reload();
+}
+
+function hostStartGame() {
+if (!roomState || roomState.hostUid !== mySession.uid) return;
+const next = structuredClone(normalizeState(roomState));
+next.phase = "auction";
+drawNextPlayer(next);
+pushState(next);
+}
+
+function drawNextPlayer(st) {
+normalizeState(st);
+const players = Object.values(st.users).filter(u => u.role === "player" && !u.kicked);
+const doneAll = players.length > 0 && players.every(u => u.batters.length >= 9 && u.pitchers.length >= 3);
+if (doneAll || st.pool.length === 0) {
+st.current = null;
+st.phase = "vote";
+st.logs.unshift("オークション終了！投票へ移行");
+return;
+}
+st.current = st.pool.pop();
+st.highBid = 0;
+st.highBidder = null;
+st.zeroBidders = [];
+Object.values(st.users).forEach(u => { u.passed = false; });
+st.logs.unshift(`${st.current.name} 登場！`);
+}
+
+function tapNum(d) {
+if (inputStr.length >= 7) return;
+inputStr = inputStr === "0" ? d : inputStr + d;
+document.getElementById("numDisplay").textContent = inputStr;
+}
+function clearNum() {
+inputStr = "0";
+document.getElementById("numDisplay").textContent = "0";
+}
+
+function sendBid() {
+if (!roomState || roomState.phase !== "auction" || roomState.pendingAssign) return;
+const me = roomState.users[mySession.uid];
+if (!me || me.role !== "player" || me.kicked || me.passed) return;
+const val = Number(inputStr || 0);
+if (val <= roomState.highBid || val > me.money) return alert("入札額が不正です");
+
+const next = structuredClone(normalizeState(roomState));
+next.highBid = val;
+next.highBidder = mySession.uid;
+Object.values(next.users).forEach(u => { u.passed = false; });
+next.logs.unshift(`${me.name} ${val}P提示！`);
+clearNum();
+pushState(next);
+}
+
+function sendZeroBid() {
+if (!roomState || roomState.phase !== "auction" || roomState.pendingAssign) return;
+const me = roomState.users[mySession.uid];
+if (!me || me.role !== "player" || me.kicked || me.passed) return;
+
+const next = structuredClone(normalizeState(roomState));
+if (!next.zeroBidders.includes(mySession.uid)) next.zeroBidders.push(mySession.uid);
+next.users[mySession.uid].passed = true;
+next.logs.unshift(`${me.name} 0P入札`);
+checkAuctionEnd(next);
+pushState(next);
+}
+
+function sendPass() {
+if (!roomState || roomState.phase !== "auction" || roomState.pendingAssign) return;
+const me = roomState.users[mySession.uid];
+if (!me || me.role !== "player" || me.kicked || me.passed) return;
+if (roomState.highBidder === mySession.uid) return alert("最高額提示者はパスできません");
+
+const next = structuredClone(normalizeState(roomState));
+next.users[mySession.uid].passed = true;
+next.logs.unshift(`${me.name} パス`);
+checkAuctionEnd(next);
+pushState(next);
+}
+
+function checkAuctionEnd(st) {
+normalizeState(st);
+const activePlayers = Object.values(st.users).filter(u => u.role === "player" && !u.kicked);
+const remaining = activePlayers.filter(u => !u.passed && u.uid !== st.highBidder);
+
+if (st.highBidder && remaining.length === 0) {
+const winUser = st.users[st.highBidder];
+if (!winUser) return;
+winUser.money -= st.highBid;
+if (st.current.role === "batter") winUser.batters.push(st.current);
+else winUser.pitchers.push(st.current);
+st.logs.unshift(`${winUser.name} 落札！（${st.highBid}P）`);
+if (st.settings.orderMode === "immediate") {
+st.pendingAssign = { uid: winUser.uid, player: st.current };
+} else {
+drawNextPlayer(st);
+}
+} else if (!st.highBidder && activePlayers.every(u => u.passed)) {
+if (st.zeroBidders.length > 0) {
+const winnerUid = st.zeroBidders[Math.floor(Math.random() * st.zeroBidders.length)];
+const winUser = st.users[winnerUid];
+if (!winUser) return;
+if (st.current.role === "batter") winUser.batters.push(st.current);
+else winUser.pitchers.push(st.current);
+st.logs.unshift(`0P抽選で ${winUser.name} 落札！`);
+if (st.settings.orderMode === "immediate") {
+st.pendingAssign = { uid: winUser.uid, player: st.current };
+} else {
+drawNextPlayer(st);
+}
+} else {
+st.logs.unshift(`${st.current.name} は流れ`);
+drawNextPlayer(st);
+}
+}
+}
+
+function confirmAssign() {
+if (!roomState?.pendingAssign) return;
+const next = structuredClone(normalizeState(roomState));
+const { uid, player } = next.pendingAssign;
+const u = next.users[uid];
+if (player.role === "batter") {
+const order = document.getElementById("assignOrder")?.value || "bench";
+const pos = document.getElementById("assignPos")?.value || "DH";
+if (order === "bench") {
+u.bench.push({ ...player, pos });
+} else {
+if (u.lineup[order]) u.bench.push(u.lineup[order]);
+u.lineup[order] = { ...player, pos };
+}
+} else {
+const pRole = document.getElementById("assignPitchRole")?.value || "extra";
+if (pRole === "extra") {
+u.pitchExtra.push(player);
+} else {
+if (u.pitchOrder[pRole]) u.pitchExtra.push(u.pitchOrder[pRole]);
+u.pitchOrder[pRole] = player;
+}
+}
+next.pendingAssign = null;
+assignedPlayerId = null;
+drawNextPlayer(next);
+pushState(next);
+}
+
+function kickUser(uid) {
+if (!roomState || roomState.hostUid !== mySession.uid || uid === mySession.uid) return;
+const next = structuredClone(normalizeState(roomState));
+if (!next.users[uid]) return;
+next.users[uid].kicked = true;
+next.logs.unshift(`${next.users[uid].name} をキック`);
+if (next.highBidder === uid) {
+next.highBidder = null;
+next.highBid = 0;
+}
+checkAuctionEnd(next);
+pushState(next);
+}
+
+function submitVote() {
+const first = document.getElementById("voteFirst").value;
+const second = document.getElementById("voteSecond").value;
+if (!first || !second || first === second) return alert("1位と2位は別の監督を選んでください");
+if (first === mySession.uid || second === mySession.uid) return alert("自票はできません");
+const next = structuredClone(normalizeState(roomState));
+next.votes[mySession.uid] = { first, second };
+pushState(next);
+}
+
+function switchTab(tab) {
+activeTab = tab;
+["auction","orders","members"].forEach(t => {
+document.getElementById("tab" + t[0].toUpperCase() + t.slice(1)).classList.toggle("active", t === tab);
+document.getElementById("panel" + t[0].toUpperCase() + t.slice(1)).classList.toggle("hidden", t !== tab);
+});
+}
+
+function exportTeamPng() {
+const me = roomState?.users?.[mySession?.uid];
+if (!me) return;
+const canvas = document.createElement("canvas");
+canvas.width = 680; canvas.height = 460;
+const ctx = canvas.getContext("2d");
+ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+ctx.fillStyle = "#f8fafc"; ctx.font = "bold 22px sans-serif";
+ctx.fillText(`${me.name} チームオーダー（残金 ${me.money}P）`, 24, 40);
+ctx.font = "16px sans-serif";
+for (let i = 1; i <= 9; i++) {
+const p = me.lineup?.[i];
+ctx.fillText(`${i}番 (${p?.pos || "-"}): ${p?.name || "未配置"}`, 24, 80 + i * 28);
+}
+PITCH_ROLES.forEach((r, idx) => {
+const p = me.pitchOrder?.[r];
+ctx.fillText(`${r}: ${p?.name || "未配置"}`, 360, 108 + idx * 36);
+});
+ctx.fillText(`控え野手: ${me.bench?.map(p => p.name).join(", ") || "なし"}`, 24, 382);
+ctx.fillText(`控え投手: ${me.pitchExtra?.map(p => p.name).join(", ") || "なし"}`, 24, 414);
+const a = document.createElement("a");
+a.download = `${me.name}_team.png`;
+a.href = canvas.toDataURL("image/png");
+a.click();
+}
+
+function onRemoteState(raw) {
+const st = normalizeState(raw);
+roomState = st;
+const me = st.users[mySession?.uid];
+
+document.getElementById("roomBadge").textContent = "ROOM: " + st.code;
+document.getElementById("roomBadge").classList.remove("hidden");
+document.getElementById("btnLeave").classList.remove("hidden");
+
+if (me?.kicked) {
+alert("ホストによりキックされました");
+return leaveRoom();
+}
+
+document.getElementById("lobbyView").classList.add("hidden");
+document.getElementById("waitingView").classList.toggle("hidden", st.phase !== "waiting");
+document.getElementById("gameView").classList.toggle("hidden", st.phase === "waiting");
+
+if (st.phase === "waiting") {
+document.getElementById("waitingTitle").textContent = `待機室：${st.code}`;
+const ul = document.getElementById("waitingList");
+ul.innerHTML = Object.values(st.users).filter(u => !u.kicked)
+.map(u => `<li>${u.name}（${u.role === "spectator" ? "観戦" : "参加"} / ${u.money}P）</li>`).join("");
+document.getElementById("btnStartGame").classList.toggle("hidden", st.hostUid !== mySession.uid);
+return;
+}
+
+const cur = st.current;
+document.getElementById("curRoleBadge").textContent = cur?.role === "pitcher" ? "投手" : "野手";
+document.getElementById("curName").textContent = cur?.name || "-";
+document.getElementById("remainPoolText").textContent = `残り ${st.pool.length} 人`;
+const STAT_ORDER = cur?.role === "pitcher" ? ["コン", "スタ"] : ["長", "ヒ", "巧", "足"];
+const statsEntries = cur
+? STAT_ORDER.filter(k => cur.stats && cur.stats[k] !== undefined).map(k => [k, cur.stats[k]])
+: [];
+document.getElementById("curStats").innerHTML = statsEntries
+.map(([k, v]) => `<div class="stat-box"><div class="stat-label">${k}</div><div class="stat-val">${v}</div></div>`).join("");
+document.getElementById("highBidText").textContent = (st.highBid || 0) + "P";
+document.getElementById("highBidderText").textContent = st.users[st.highBidder]?.name || "-";
+document.getElementById("myMoneyText").textContent = (me?.money ?? 0) + "P";
+document.getElementById("myCountsText").textContent = `野${me?.batters.length || 0}/9 投${me?.pitchers.length || 0}/3`;
+
+const passBtn = document.getElementById("btnPass");
+passBtn.disabled = !me || me.role !== "player" || me.passed || st.phase !== "auction" || Boolean(st.pendingAssign);
+
+document.getElementById("logBox").innerHTML = st.logs.slice(0, 20).map(l => `<div>${l}</div>`).join("");
+
+const players = Object.values(st.users).filter(u => u.role === "player" && !u.kicked);
+document.getElementById("ordersContainer").innerHTML = players.map(u => {
+const rows = [1,2,3,4,5,6,7,8,9].map(n => `<tr><td>${n}</td><td>${u.lineup?.[n]?.pos || "-"}</td><td>${u.lineup?.[n]?.name || "-"}</td></tr>`).join("");
+const pRows = PITCH_ROLES.map(r => `<tr><td>${r}</td><td>-</td><td>${u.pitchOrder?.[r]?.name || "-"}</td></tr>`).join("");
+const benchTxt = u.bench.length ? u.bench.map(p => `${p.name}(${p.pos || "控"})`).join(" / ") : "-";
+const pExtraTxt = u.pitchExtra.length ? u.pitchExtra.map(p => p.name).join(" / ") : "-";
+return `<div style="margin-bottom:12px;">
+<strong>${u.name}（残${u.money}P）</strong>
+<table><tr><th>枠</th><th>守</th><th>選手</th></tr>${rows}${pRows}</table>
+<div style="font-size:12px; color:#cbd5e1; margin-top:4px;">控え野手: ${benchTxt} ｜ 控え投手: ${pExtraTxt}</div>
+</div>`;
+}).join("");
+
+document.getElementById("membersContainer").innerHTML = Object.values(st.users).map(u => {
+const canKick = st.hostUid === mySession.uid && u.uid !== mySession.uid && !u.kicked;
+return `<div class="row" style="justify-content:space-between; margin-bottom:6px;">
+<span>${u.name}（${u.role}${u.kicked ? "/キック済" : ""}）</span>
+${canKick ? `<button class="danger" onclick="kickUser('${u.uid}')">キック</button>` : ""}
+</div>`;
+}).join("");
+
+const votePanel = document.getElementById("panelVote");
+votePanel.classList.toggle("hidden", st.phase !== "vote");
+if (st.phase === "vote") {
+const opts = players.filter(u => u.uid !== mySession.uid).map(u => `<option value="${u.uid}">${u.name}</option>`).join("");
+document.getElementById("voteFirst").innerHTML = opts;
+document.getElementById("voteSecond").innerHTML = opts;
+const scores = {};
+players.forEach(u => scores[u.uid] = 0);
+Object.values(st.votes || {}).forEach(v => {
+if (v.first in scores) scores[v.first] += 3;
+if (v.second in scores) scores[v.second] += 1;
+});
+const ranking = Object.entries(scores).sort((a,b) => b[1] - a[1])
+.map(([uid, pt], idx) => `<li>${idx+1}位: ${st.users[uid]?.name}（${pt}pt）</li>`).join("");
+document.getElementById("voteResult").innerHTML = `<ol>${ranking}</ol>`;
+}
+
+const modal = document.getElementById("assignModal");
+if (st.pendingAssign && st.pendingAssign.uid === mySession.uid && assignedPlayerId !== st.pendingAssign.player.id) {
+assignedPlayerId = st.pendingAssign.player.id;
+const p = st.pendingAssign.player;
+document.getElementById("assignTitle").textContent = `${p.name} を配置`;
+
+const orderStatKeys = p.role === "pitcher" ? ["コン", "スタ"] : ["長", "ヒ", "巧", "足"];
+const pStatsText = orderStatKeys.map(k => `${k}:${p.stats?.[k] ?? "-"}`).join(" ");
+
+if (p.role === "batter") {
+document.getElementById("assignControls").innerHTML = `
+<div style="width:100%; font-size:13px; color:#fbbf24;">${pStatsText}</div>
+<select id="assignOrder">
+${[1,2,3,4,5,6,7,8,9].map(n => `<option value="${n}">${n}番</option>`).join("")}
+<option value="bench">控え（無限追加）</option>
+</select>
+<select id="assignPos">${POSITIONS.map(pos => `<option value="${pos}">${pos}</option>`).join("")}</select>`;
+} else {
+document.getElementById("assignControls").innerHTML = `
+<div style="width:100%; font-size:13px; color:#fbbf24;">${pStatsText}</div>
+<select id="assignPitchRole">
+${PITCH_ROLES.map(r => `<option value="${r}">${r}</option>`).join("")}
+<option value="extra">控え投手（無限追加）</option>
+</select>`;
+}
+
+if (me) {
+const bRows = [1,2,3,4,5,6,7,8,9].map(n => {
+const bp = me.lineup?.[n];
+return `<tr><td>${n}</td><td>${bp?.pos || "-"}</td><td>${bp?.name || "-"}</td></tr>`;
+}).join("");
+const pRows = PITCH_ROLES.map(r => {
+const pp = me.pitchOrder?.[r];
+return `<tr><td>${r}</td><td>-</td><td>${pp?.name || "-"}</td></tr>`;
+}).join("");
+const benchTxt = me.bench.length ? me.bench.map(x => `${x.name}(${x.pos || "控"})`).join(" / ") : "なし";
+const pExtraTxt = me.pitchExtra.length ? me.pitchExtra.map(x => x.name).join(" / ") : "なし";
+document.getElementById("assignMyOrder").innerHTML = `
+<strong style="display:block; margin-bottom:6px;">現在の自チーム（残${me.money}P）</strong>
+<table><tr><th>枠</th><th>守</th><th>選手</th></tr>${bRows}${pRows}</table>
+<div style="margin-top:6px; color:#cbd5e1;">控え野手: ${benchTxt}</div>
+<div style="margin-top:2px; color:#cbd5e1;">控え投手: ${pExtraTxt}</div>`;
+}
+
+modal.classList.remove("hidden");
+} else if (!st.pendingAssign) {
+modal.classList.add("hidden");
+}
+}
+</script>
+</body>
+</html>
